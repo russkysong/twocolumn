@@ -1,0 +1,111 @@
+@import './theme.css';
+
+:root {
+  /* A data URI cannot read a variable: this stroke is --text. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231a1712' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  /* Spacing scale (4px base). */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4rem;
+  --sp-9: 6rem;
+
+  /* Type scale. */
+  --fs-hero: clamp(2.1rem, 4.5vw, 2.9rem);
+  --fs-display: 2rem;
+  --fs-h1: 1.45rem;
+  --fs-h2: 1.25rem;
+  --fs-body: 0.95rem;
+  --fs-sm: 0.875rem;
+  --fs-micro: 0.8125rem;
+
+  /* Paper has nearly square corners. */
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 4px;
+  --r-pill: 999px;
+
+  /* Motion. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 0.12s;
+  --dur-mid: 0.22s;
+  --dur-slow: 0.6s;
+
+  /* Layout. */
+  --content-max: 960px;
+  --control-height: 44px;
+  --masthead: 64px;
+
+  font: 500 15px/1.5 var(--sans);
+  color-scheme: light;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* The rule under the header runs the full width of the window. */
+  background: linear-gradient(var(--border-strong) 0 0) 0 calc(var(--masthead) - 1px) / 100% 1px no-repeat var(--bg);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+  border-radius: 2px;
+}
+
+/* Per-language text rendering for preview/live cells. Global (not component-
+   scoped) because the class is computed at runtime (`lang-{pair.source}`)
+   and Svelte's static CSS pruning can't see dynamic class strings. The
+   stacks mirror the fonts the bilingual .docx uses, so on-screen text
+   previews the document the user will actually get. */
+.lang-en {
+  font-family: var(--serif);
+}
+.lang-ru {
+  font-family: var(--serif);
+}
+.lang-kr {
+  word-break: keep-all;
+  font-family: var(--korean);
+}
+.lang-jp {
+  font-family: var(--japanese);
+}
+
+/* Respect reduced-motion: kill the spinner pulse, tip fade, row entry, and the
+   ring/bar transitions for users who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Shared browser surfaces and sizing keep every workflow step consistent. */
+*, *::before, *::after { box-sizing: border-box; }
+button, select, input { font-weight: 600; }
+button, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
+input, textarea { caret-color: var(--text); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+input[type='checkbox'] { accent-color: var(--text); }
+summary { min-height: var(--control-height); }
+summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+a { text-underline-offset: 3px; }
+@media (pointer: coarse) {
+  button, select, input:not([type='checkbox']):not([type='file']) { min-height: 44px; }
+}

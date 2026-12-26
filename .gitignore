@@ -1,0 +1,29 @@
+node_modules/
+dist/
+*.local
+*.log
+
+# Built app file
+▶ Open Two Column.html
+
+# Documents you translate
+*.docx
+*.doc
+*.hwpx
+*.pdf
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+*.sw?

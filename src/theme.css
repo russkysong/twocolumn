@@ -1,0 +1,49 @@
+/* Ink and highlighter: warm black type on white paper, and one yellow.
+   The only place colours and typefaces are defined. src/app.css
+   imports this file. The mark is src/icon.svg. */
+:root {
+  --bg: #ffffff;
+  --bg-alt: #ffffff;
+
+  --text: #1a1712;
+  --text-muted: #57524a;
+  --text-faint: #57524a;
+
+  --border: #ddd9d1;
+  /* Control outlines: 3:1 on white. */
+  --border-strong: #7f796e;
+
+  /* The highlighter, as a fill under ink only: yellow text or a yellow outline
+     would be unreadable on white. */
+  --mark: #ffe03d;
+  --mark-row: #ffe866;
+  --mark-soft: #fff6bf;
+
+  --error: #a3261b;
+  --warning: #a3261b;
+
+  /* Names the public placeholder components still use. */
+  --accent: var(--text);
+  --accent-soft: var(--mark-soft);
+  --ink-accent: var(--text);
+  --ink-accent-hover: var(--text-muted);
+  --ink-accent-wash: var(--bg);
+  --ink-accent-soft: var(--mark-soft);
+  --bg-elevated: var(--border);
+  --warning-bg: var(--bg);
+  --warning-border: var(--error);
+
+  --sans: 'Avenir Next', 'Segoe UI', system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  /* The faces the .docx is set in. */
+  --serif: 'Times New Roman', Times, 'Liberation Serif', serif;
+  --korean: 'Batang', 'AppleMyungjo', 'Apple SD Gothic Neo', 'Malgun Gothic', serif;
+  --japanese: 'MS Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --focus-ring: 3px solid var(--text);
+  --focus-offset: 2px;
+}
+
+::selection { background: var(--mark-row); color: var(--text); }
+/* Break Korean at spaces, so a number keeps its unit (45일). */
+:lang(ko) { word-break: keep-all; overflow-wrap: anywhere; }
