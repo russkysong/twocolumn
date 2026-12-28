@@ -3,12 +3,16 @@
  * The hosted app uses its own format.
  */
 import { LANGS, type Lang, type LangPair } from './langs'
-import type { SourceBlock } from './document-extract'
+import type { Run, SourceBlock } from './document-extract'
 import type { IndentationMode } from './indentation'
 
 const COL_SOURCE_PCT = 49
 const COL_SPACER_PCT = 2
 const COL_TARGET_PCT = 49
+
+/** Rows whose BOTH sides stay under this many characters are kept whole on one
+ * page (`break-inside: avoid`), mirroring the DOCX builder's rule. */
+const MAX_KEEP_WHOLE_CHARS = 1200
 
 function esc(s: string): string {
   return s
@@ -24,6 +28,15 @@ function columnCss(lang: Lang): string {
   return `font-family: ${font}, serif; font-size: ${rem}rem;`
 }
 
+/** One side's text length — the rough size measure for row pagination. */
+function sideChars(text: string, runs?: Run[]): number {
+  return runs && runs.length ? runs.reduce((n, r) => n + r.text.length, 0) : text.length
+}
+
+function gridChars(rows: string[][]): number {
+  return rows.reduce((n, row) => n + row.reduce((m, c) => m + c.length, 0), 0)
+}
+
 function nestedTable(rows: string[][]): string {
   const trs = rows
     .map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`)
@@ -37,13 +50,24 @@ function cellContent(block: SourceBlock | undefined): string {
   return esc(block.text)
 }
 
+function rowClass(block: SourceBlock | undefined, translation: SourceBlock | undefined): string {
+  const side = (b: SourceBlock | undefined): number => {
+    if (!b) return 0
+    return b.kind === 'paragraph' ? sideChars(b.text, b.runs) : gridChars(b.rows)
+  }
+  const classes: string[] = []
+  if (Math.max(side(block), side(translation)) <= MAX_KEEP_WHOLE_CHARS) classes.push('keep')
+  if (block?.kind === 'paragraph' && block.keepNext) classes.push('keep-with-next')
+  return classes.length ? ` class="${classes.join(' ')}"` : ''
+}
+
 // `_indentation` is accepted for call compatibility; this format ignores it.
 export function buildBilingualHtml(blocks: SourceBlock[], pair: LangPair, translations?: SourceBlock[], _indentation: IndentationMode = 'original'): string {
   const rows = blocks
     .map((b, i) => {
       const t = translations?.[i]
       const tgt = t && t.kind === b.kind ? t : undefined
-      return `<tr><td class="src">${cellContent(b)}</td><td class="gap"></td><td class="tgt">${cellContent(tgt)}</td></tr>`
+      return `<tr${rowClass(b, tgt)}><td class="src">${cellContent(b)}</td><td class="gap"></td><td class="tgt">${cellContent(tgt)}</td></tr>`
     })
     .join('\n')
 
@@ -66,6 +90,15 @@ export function buildBilingualHtml(blocks: SourceBlock[], pair: LangPair, transl
   td.tgt { width: ${COL_TARGET_PCT}%; ${columnCss(pair.target)} }
   table.grid { width: 100%; border-collapse: collapse; margin: 4px 0; }
   table.grid td { border: 0.5px solid #808080; padding: 2px 4px; }
+  /* Print: A4 page, and row pagination that mirrors the DOCX export — a small
+     row stays whole on one page, and a heading row stays with the next. */
+  @media print {
+    body { padding: 0; }
+    @page { size: A4; margin: 2cm; }
+    table.bilingual > tbody > tr.keep { break-inside: avoid; }
+    table.bilingual > tbody > tr.keep-with-next { break-inside: avoid; break-after: avoid; }
+    table.bilingual { max-width: none; }
+  }
 </style>
 </head>
 <body>

@@ -163,6 +163,21 @@ function spacerParagraph(): Paragraph {
   })
 }
 
+/** Rows whose BOTH sides stay under this many characters are kept whole on one
+ * page (`cantSplit`); longer rows may split mid-pair, and Word splits a row
+ * taller than a page even with `cantSplit`. 1200 chars ≈ well under half an
+ * A4 column at 11 pt, so kept rows never overflow their page. */
+const MAX_KEEP_WHOLE_CHARS = 1200
+
+/** One side's text length — the rough size measure for row pagination. */
+function sideChars(text: string, runs?: Run[]): number {
+  return runs && runs.length ? runs.reduce((n, r) => n + r.text.length, 0) : text.length
+}
+
+function gridChars(rows: string[][]): number {
+  return rows.reduce((n, row) => n + row.reduce((m, c) => m + c.length, 0), 0)
+}
+
 function nestedTable(rows: string[][], lang: Lang, cellWidth: number): Table {
   const nCols = Math.max(1, rows[0]?.length ?? 1)
   const colWidth = Math.floor(cellWidth / nCols)
@@ -190,13 +205,17 @@ function nestedTable(rows: string[][], lang: Lang, cellWidth: number): Table {
   })
 }
 
+type RowKeep = { cantSplit?: boolean; keepNext?: boolean }
+
 function paragraphRow(
-  source: { text: string; runs?: Run[]; align?: Align; footnote?: number; marker?: string; indent?: number },
+  source: { text: string; runs?: Run[]; align?: Align; footnote?: number; marker?: string; indent?: number; keepNext?: true },
   translationText: string,
   pair: LangPair,
+  keep: RowKeep,
 ): TableRow {
   return new TableRow({
-    cantSplit: false,
+    cantSplit: keep.cantSplit,
+    keepNext: keep.keepNext,
     children: [
       new TableCell({
         width: { size: COL_SOURCE, type: WidthType.DXA },
@@ -228,7 +247,7 @@ function paragraphRow(
   })
 }
 
-function tableBlockRow(sourceRows: string[][], translationRows: string[][], pair: LangPair): TableRow {
+function tableBlockRow(sourceRows: string[][], translationRows: string[][], pair: LangPair, keep: RowKeep): TableRow {
   const innerSource = COL_SOURCE - CELL_MARGINS.left - CELL_MARGINS.right
   const innerTarget = COL_TARGET - CELL_MARGINS.left - CELL_MARGINS.right
   const leftTable = nestedTable(sourceRows, pair.source, innerSource)
@@ -236,7 +255,8 @@ function tableBlockRow(sourceRows: string[][], translationRows: string[][], pair
   const trailing = () =>
     new Paragraph({ spacing: { line: 60, lineRule: LineRuleType.AUTO }, children: [] })
   return new TableRow({
-    cantSplit: false,
+    cantSplit: keep.cantSplit,
+    keepNext: keep.keepNext,
     children: [
       new TableCell({
         width: { size: COL_SOURCE, type: WidthType.DXA },
@@ -302,12 +322,26 @@ export function buildBilingualDoc(
   assertSameShape(blocks, tgt)
 
   const rows: TableRow[] = blocks.map((b, i) => {
+    // Row pagination: a row stays whole on one page when it is small enough, so
+    // a source/translation pair is not torn across the page bottom. Long rows
+    // still split (Word does it anyway), and a heading row additionally keeps
+    // with the next row — carried from the source's keepNext/Heading styles.
+    const keepNext = b.kind === 'paragraph' && b.keepNext === true
+    let chars: number
     if (b.kind === 'paragraph') {
       const t = tgt[i] as { kind: 'paragraph'; text: string }
-      return paragraphRow(b, t.text, pair)
+      chars = Math.max(sideChars(b.text, b.runs), sideChars(t.text))
+    } else {
+      const t = tgt[i] as { kind: 'table'; rows: string[][] }
+      chars = Math.max(gridChars(b.rows), gridChars(t.rows))
+    }
+    const keep: RowKeep = { cantSplit: chars <= MAX_KEEP_WHOLE_CHARS, keepNext }
+    if (b.kind === 'paragraph') {
+      const t = tgt[i] as { kind: 'paragraph'; text: string }
+      return paragraphRow(b, t.text, pair, keep)
     }
     const t = tgt[i] as { kind: 'table'; rows: string[][] }
-    return tableBlockRow(b.rows, t.rows, pair)
+    return tableBlockRow(b.rows, t.rows, pair, keep)
   })
 
   const table = new Table({

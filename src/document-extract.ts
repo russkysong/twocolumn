@@ -23,7 +23,7 @@ export interface Run {
 export type Align = 'left' | 'center' | 'right' | 'both'
 
 export type SourceBlock =
-  | { kind: 'paragraph'; text: string; runs?: Run[]; align?: Align; footnote?: number; marker?: string; indent?: number; paragraphIndent?: ParagraphIndent }
+  | { kind: 'paragraph'; text: string; runs?: Run[]; align?: Align; footnote?: number; marker?: string; indent?: number; paragraphIndent?: ParagraphIndent; keepNext?: true }
   | { kind: 'table'; rows: string[][] }
 
 /** Outline nesting depth (0 = flush). Deeper levels indent further, on both columns. */
@@ -879,6 +879,12 @@ function processParagraphs(
     // is known, so the bullet fallback can read it). Real list level or left indent
     // wins; a flat source falls back to leading-bullet inference.
     const listLevel = pPr.match(/<w:ilvl\b[^>]*\bw:val="(\d+)"/)?.[1]
+    // Heading signals for keep-with-next: a direct <w:keepNext/> toggle, or a
+    // Heading/Title paragraph style (styleIds stay English in localized Word).
+    // Style-level keepNext from Word's built-in headings is not in pPr, so the
+    // styleId check covers the common case.
+    const pStyle = pPr.match(/<w:pStyle\b[^>]*\bw:val="([^"]*)"/)?.[1] ?? ''
+    const keepNext = toggle(pPr, 'keepNext') !== undefined || /^(?:Heading|Title)\d*/i.test(pStyle)
     const leftIndent = pPr.match(/<w:ind\b[^>]*\bw:left="(\d+)"/)?.[1]
     const indTag = pPr.match(/<w:ind\b[^>]*>/)?.[0] ?? ''
     const paragraphIndent: ParagraphIndent = {}
@@ -934,6 +940,7 @@ function processParagraphs(
         ...(runs.length ? { runs } : {}),
         ...(align ? { align } : {}),
         ...(marker ? { marker } : {}),
+        ...(keepNext ? { keepNext: true as const } : {}),
         ...(depth > 0 ? { indent: depth } : {}),
         ...(Object.keys(paragraphIndent).length ? { paragraphIndent } : {}),
       })
