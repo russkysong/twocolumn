@@ -5,15 +5,12 @@
  * quota failures — reads fall back to defaults, writes no-op.
  */
 import { normalizeLang, type Lang } from './langs'
-import { availableEngine } from './app-environment'
 
 export type SourceChoice = 'auto' | Lang
 
 const SOURCE_KEY = 'twocolumn.sourceLang'
 const TARGET_KEY = 'twocolumn.targetLang'
 const UNLOCK_KEY = 'twocolumn.unlock'
-/** Hosted Cloudflare proxy vs Local Ollama engine (never silent cloud fallback). */
-const MT_ENGINE_KEY = 'twocolumn.mtEngine'
 /** Fast (raw MT) vs Quality (full fidelity rule pack). Default Quality. */
 const MT_MODE_KEY = 'twocolumn.mtMode'
 /** Keep personal and company names in their original script. Default on. */
@@ -35,25 +32,7 @@ export function saveKeepNames(v: boolean): void {
   }
 }
 
-export type MtEngineChoice = 'hosted' | 'local'
 export type MtModeChoice = 'fast' | 'quality'
-
-export function loadMtEngineChoice(): MtEngineChoice {
-  try {
-    const v = localStorage.getItem(MT_ENGINE_KEY)
-    return availableEngine(v === 'local' ? 'local' : 'hosted')
-  } catch {
-    return 'hosted'
-  }
-}
-
-export function saveMtEngineChoice(v: MtEngineChoice): void {
-  try {
-    localStorage.setItem(MT_ENGINE_KEY, v)
-  } catch {
-    /* ignore */
-  }
-}
 
 export function loadMtModeChoice(): MtModeChoice {
   try {
@@ -141,11 +120,13 @@ const LEGACY_KEYS = [
   'koreng.dirChoice',
   // Short-lived DeepL-era key slot (the engine is keyless now).
   'dualdraft.deeplKey',
+  // Removed Local engine choice, kept here so old browsers drop it.
+  'twocolumn.mtEngine',
+  'dualdraft.mtEngine',
 ]
 
-/** Settings saved under the app's earlier name. Losing `mtEngine` would send
- * someone who chose Local back to the online service without telling them. */
-const RENAMED_KEYS = [SOURCE_KEY, TARGET_KEY, UNLOCK_KEY, MT_ENGINE_KEY, MT_MODE_KEY, KEEP_NAMES_KEY]
+/** Settings saved under the app's earlier name. */
+const RENAMED_KEYS = [SOURCE_KEY, TARGET_KEY, UNLOCK_KEY, MT_MODE_KEY, KEEP_NAMES_KEY]
 
 function migrateRenamedKeys(): void {
   for (const key of RENAMED_KEYS) {

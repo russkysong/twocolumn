@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { standing } from './row-repair'
   import type { SourceBlock } from './document-extract'
   import type { GlossaryEntry } from './glossary'
   import { tick, type Snippet } from 'svelte'
@@ -26,9 +25,6 @@
     pair: LangPair
     /** Agreed names and terms; read from the draft's definitions when absent. */
     terms?: GlossaryEntry[]
-    /** Notes from the second reader, shown with the app's own warnings. */
-    extraIssues?: ReviewIssue[]
-    secondRead?: Snippet<[(blockIndex: number) => number, ReviewIssue[]]>
     fileName: string
     outputBase: string
     outputKind: OutputKind
@@ -47,7 +43,7 @@
     onNewDocument: () => void
     onDownload: () => void
     /** Re-run the engine for one row; the fresh draft replaces the row. */
-    onRetranslate?: (blockIndex: number, faults: string[]) => void
+    onRetranslate?: (blockIndex: number) => void
     /** The row currently being re-translated, if any. */
     retranslatingRow?: number | null
     /** Last re-translate error, shown under its row. */
@@ -61,8 +57,6 @@
     reviewed,
     pair,
     terms,
-    extraIssues = [],
-    secondRead,
     fileName,
     outputBase,
     outputKind,
@@ -93,7 +87,7 @@
   let filterSelect: HTMLSelectElement
   const contentLang = { kr: 'ko', en: 'en', ru: 'ru', jp: 'ja' }
 
-  let issues = $derived([...reviewIssues(sourceBlocks, draftBlocks, pair, terms), ...extraIssues])
+  let issues = $derived(reviewIssues(sourceBlocks, draftBlocks, pair, terms))
   let issueBlocks = $derived(new Set(issues.map((issue) => issue.blockIndex)))
   let allIndices = $derived(visibleReviewIndices({
     source: sourceBlocks,
@@ -124,12 +118,7 @@
       return
     }
     replacing = null
-    onRetranslate?.(blockIndex, faultsOf(blockIndex))
-  }
-
-  /** What a new draft of this row should put right. */
-  function faultsOf(blockIndex: number): string[] {
-    return standing(issuesFor(blockIndex)).filter((issue) => issue.kind !== 'inconsistency').map((issue) => issue.message)
+    onRetranslate?.(blockIndex)
   }
 
   function issuesFor(blockIndex: number): ReviewIssue[] {
@@ -316,7 +305,6 @@
       </div>
     </div>
   </div>
-  {@render secondRead?.(displayRowFor, issues)}
   <details class="output-options">
     <summary>Document name</summary>
     <label>

@@ -29,7 +29,7 @@ subscription. Not Two Column’s web engine.
 
 ## Path 3 — Run or change the code
 
-**Best for:** Running Two Column from source, local translation with Ollama, or changing the code (`src/`, `engine/`, `functions/lib/`).
+**Best for:** Running Two Column from source, or changing the code (`src/`, `functions/lib/`).
 
 **Start:** [README](../README.md)
 
@@ -49,4 +49,4 @@ subscription. Not Two Column’s web engine.
 
 - Full file, keyless MT → **Path 1**
 - You live in ChatGPT / Cursor / another AI agent → **Path 2**
-- Local translation or a code change → **Path 3**
+- A code change or running from source → **Path 3**

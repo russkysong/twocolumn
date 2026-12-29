@@ -491,7 +491,7 @@ export function reviewIssues(source: SourceBlock[], draft: SourceBlock[], pair: 
     checked.set(key, found)
     for (const issue of found) pushIssue(issues, { ...issue, blockIndex: unit.blockIndex, cell: unit.cell })
   }
-  // The second reader asks about single rows in between; they must not push the document out.
+  // A single-row re-check must not push the document's result out.
   if (units.length > 1) lastChecked = checked
   const same = issues.filter(issue => issue.kind === 'unchanged')
   if (same.length) {

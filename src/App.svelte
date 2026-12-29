@@ -10,10 +10,7 @@
   import FileLane from './FileLane.svelte'
   import JobDetail from './JobDetail.svelte'
   import ReviewWorkspace from './ReviewWorkspace.svelte'
-  import SecondReader from './SecondReader.svelte'
-  import { applyRepairs, repairable, repairRows } from './row-repair'
   import type { ReviewIssue } from './review-checks'
-  import { readRows, readerIssues, readerRows, type ReaderNotes, type ReaderRow } from './second-reader'
   import TermsPanel from './TermsPanel.svelte'
   import type { GlossaryEntry } from './glossary'
   import { documentTerms, filledTerms } from './terms'
@@ -37,7 +34,6 @@
     TranslationServiceError,
     RowsRefusedError,
     withBlankRows,
-    setMtEngineRoute,
     setMtModeRoute,
     type EngineId,
     type EngineQuality,
@@ -50,18 +46,14 @@
     saveSourceChoice,
     loadTargetChoice,
     saveTargetChoice,
-    loadMtEngineChoice,
-    saveMtEngineChoice,
     loadMtModeChoice,
     saveMtModeChoice,
     loadKeepNames,
     saveKeepNames,
-    type MtEngineChoice,
     type MtModeChoice,
     type SourceChoice,
   } from './storage'
   import { setSizeEntitlement, sizeEntitlementFor, maxImportBytes, maxPdfPages } from './size-tiers'
-  import { allowsLocalEngine, availableEngine } from './app-environment'
   import type { IndentationMode } from './indentation'
   import mark from './icon.svg'
   import { withGoverningClause, type GoverningChoice } from './governing-clause'
@@ -72,24 +64,9 @@
   captureUnlockFromUrl()
   // Plain const, no $state: the token is fixed for the session
   const unlocked = loadUnlock() !== ''
-  const localAvailable = allowsLocalEngine()
-  const initialEngine = loadMtEngineChoice()
-  let mtEngineChoice = $state<MtEngineChoice>(initialEngine)
   let mtModeChoice = $state<MtModeChoice>(loadMtModeChoice())
-  setMtEngineRoute(initialEngine)
   setMtModeRoute(loadMtModeChoice())
-  function refreshSizeEntitlement() {
-    setSizeEntitlement(sizeEntitlementFor({ local: mtEngineChoice === 'local', unlocked }))
-  }
-  refreshSizeEntitlement()
-  function selectMtEngine(choice: MtEngineChoice) {
-    if (configurationLocked) return
-    mtEngineChoice = availableEngine(choice)
-    saveMtEngineChoice(mtEngineChoice)
-    setMtEngineRoute(mtEngineChoice)
-    clearPreview()
-    refreshSizeEntitlement()
-  }
+  setSizeEntitlement(sizeEntitlementFor({ unlocked }))
   function selectMtMode(choice: MtModeChoice) {
     if (configurationLocked) return
     clearPreview()
@@ -257,54 +234,19 @@
 
   /** Row whose fresh machine draft is being fetched from the review screen. */
   let retranslatingRow = $state<number | null>(null)
-  let readerNotes = $state.raw<ReaderNotes>(new Map())
-  let readerTerms = $derived(mtEngineChoice === 'local' && reviewBlocks
-    ? filledTerms(draftTerms ?? terms, collectBlockTranslatables(blocks), collectBlockTranslatables(reviewBlocks)) : [])
-  let rowsToRead = $derived(mtEngineChoice === 'local' && reviewBlocks ? readerRows(blocks, reviewBlocks) : [])
-  let fixingRows = $state(false)
-
-  /** New drafts for the rows the second reader marked, used only when the checks and the reader accept them. */
-  async function fixRows(rows: ReaderRow[], signal: AbortSignal, onNote: (key: string, notes: string[]) => void, onProgress: (done: number, total: number) => void): Promise<{ fixed: ReadonlySet<string>; error?: unknown }> {
-    if (!reviewBlocks) return { fixed: new Set() }
-    const document = reviewBlocks
-    const rowTerms = readerTerms
-    fixingRows = true
-    try {
-      const { repairs, error } = await repairRows({
-        source: blocks, draft: document, rows, notes: readerNotes, pair, terms: rowTerms, onProgress,
-        translate: async (row, faults, byReader) => {
-          try {
-            return (await translateParagraphs([row.source], { pair, keepNames, document: placeInDocument(blocks, row.blockIndex, row.cell), terms: rowTerms, faults, byReader, signal }))[0] ?? null
-          } catch (e) {
-            if (e instanceof RowsRefusedError) return null
-            throw e
-          }
-        },
-        read: (again, onRow) => readRows(again, pair, rowTerms, signal, (key, notes) => { onNote(key, notes); onRow(key, notes) }),
-      })
-      if (!reviewBlocks || !originalReviewBlocks || !repairs.size) return { fixed: new Set(), error }
-      const next = applyRepairs(reviewBlocks, originalReviewBlocks, repairs)
-      originalReviewBlocks = next.original
-      reviewedBlocks = new Set([...reviewedBlocks].filter((index) => !next.blocks.has(index)))
-      updateReviewBlocks(next.draft)
-      return { fixed: next.rows, error }
-    } finally {
-      fixingRows = false
-    }
-  }
   let retranslateFailure = $state<{ blockIndex: number; message: string } | null>(null)
 
   /** Ask the engine for a new draft of one review row (one small request).
    * The fresh draft replaces the row and becomes its new original; the row
    * loses its Reviewed tick because its text changed. */
-  async function retranslateRow(blockIndex: number, faults: string[] = []) {
+  async function retranslateRow(blockIndex: number) {
     const source = blocks[blockIndex]
-    if (!reviewBlocks || !originalReviewBlocks || !source || retranslatingRow !== null || fixingRows) return
+    if (!reviewBlocks || !originalReviewBlocks || !source || retranslatingRow !== null) return
     retranslateFailure = null
     retranslatingRow = blockIndex
     try {
       const rowTerms = filledTerms(draftTerms ?? terms, collectBlockTranslatables(blocks), collectBlockTranslatables(reviewBlocks))
-      const [fresh] = await translateBlocks([source], { pair, keepNames, document: placeInDocument(blocks, blockIndex), terms: rowTerms, faults, onEngine: noteEngine })
+      const [fresh] = await translateBlocks([source], { pair, keepNames, document: placeInDocument(blocks, blockIndex), terms: rowTerms, onEngine: noteEngine })
       if (!fresh || !reviewBlocks || !originalReviewBlocks) return
       const next = applyRowRetranslation(reviewBlocks, originalReviewBlocks, blockIndex, fresh)
       originalReviewBlocks = next.original
@@ -499,8 +441,7 @@
   }
 
   /** Which engine actually served the current/last run: Cloudflare AI for
-   * public runs, DeepL when unlocked, or Local. Drives the
-   * progress label. */
+   * public runs, DeepL when unlocked. Drives the progress label. */
   let engineUsed = $state<EngineId | null>(null)
   let floorUsed = $state(false)
   function noteEngine(engine: EngineId, quality?: EngineQuality) {
@@ -509,11 +450,7 @@
   }
   /** Engine label for the progress header. DeepL when unlocked; Cloudflare AI for public translation. */
   let engineLabel = $derived.by((): string =>
-    engineUsed === 'deepl'
-      ? 'DeepL'
-      : engineUsed === 'local'
-        ? 'Local'
-        : 'Cloudflare AI',
+    engineUsed === 'deepl' ? 'DeepL' : 'Cloudflare AI',
   )
 
   // ---------- Interactive loading-center derived stats ----------
@@ -1158,7 +1095,7 @@
     jobs.some((job) => job.translated.size > 0 || ['parsing', 'ready', 'translating', 'paused-offline', 'done'].includes(job.status)),
   )
   let uploadLimits = $derived.by(() => {
-    const entitlement = sizeEntitlementFor({ local: mtEngineChoice === 'local', unlocked })
+    const entitlement = sizeEntitlementFor({ unlocked })
     return `${maxImportBytes(entitlement) / (1024 * 1024)} MB per file · PDFs up to ${maxPdfPages(entitlement)} pages`
   })
   /** id → controller. Held outside the Job so the Job stays a plain data record
@@ -1648,12 +1585,6 @@
   }
 </script>
 
-{#snippet secondRead(rowNumber: (blockIndex: number) => number, issues: ReviewIssue[])}
-  <SecondReader rows={rowsToRead} {pair} terms={readerTerms} notes={readerNotes} onNotes={(notes) => (readerNotes = notes)}
-    fixable={(tried) => originalReviewBlocks ? repairable(rowsToRead, issues, originalReviewBlocks, tried) : []} onFix={fixRows} {rowNumber}
-    disabled={jobPhase === 'building' || retranslatingRow !== null} />
-{/snippet}
-
 {#snippet translationSettings()}
   <details class="translation-settings">
     <summary>Translation settings <span>· {mtModeChoice === 'fast' ? 'Fast' : 'Quality'}</span></summary>
@@ -1711,14 +1642,7 @@
       <h1 class="wordmark">Two Column</h1>
     </div>
     <div class="auth-block">
-      {#if localAvailable}
-        <div class="engine-toggle" role="group" aria-label="Translation engine">
-          <button class="engine-chip" aria-pressed={mtEngineChoice === 'hosted'} disabled={configurationLocked} onclick={() => selectMtEngine('hosted')}>Online</button>
-          <button class="engine-chip" aria-pressed={mtEngineChoice === 'local'} disabled={configurationLocked} onclick={() => selectMtEngine('local')} title="Translates on this computer with Ollama. Never falls back to the cloud.">Local</button>
-        </div>
-      {:else}
-        <span class="online-status"><span class="status-dot" aria-hidden="true"></span>{unlocked ? 'Online · DeepL enabled' : 'Online'}</span>
-      {/if}
+      <span class="online-status"><span class="status-dot" aria-hidden="true"></span>{unlocked ? 'Online · DeepL enabled' : 'Online'}</span>
     </div>
   </header>
 
@@ -2185,8 +2109,6 @@
         <p class="fallback-note" role="status">Emergency translation model used for some rows.</p>
       {/if}
       <ReviewWorkspace
-        extraIssues={readerIssues(rowsToRead, readerNotes)}
-        secondRead={mtEngineChoice === 'local' ? secondRead : undefined}
         sourceBlocks={blocks}
         draftBlocks={reviewBlocks}
         originalDraftBlocks={originalReviewBlocks}
@@ -2211,7 +2133,7 @@
         onNewDocument={resetDoc}
         onDownload={downloadReviewed}
         onRetranslate={retranslateRow}
-        retranslatingRow={fixingRows ? -1 : retranslatingRow}
+        {retranslatingRow}
         {retranslateFailure}
       />
     {/if}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { translationFidelityFailures } from '../../functions/lib/translation-review.ts'
 import { extractDocxBlocks, type SourceBlock } from '../../src/document-extract.ts'
-import { RowsRefusedError, TranslationServiceError, setMtEngineRoute, translateParagraphs, withBlankRows } from '../../src/engine.ts'
+import { RowsRefusedError, TranslationServiceError, translateParagraphs, withBlankRows } from '../../src/engine.ts'
 import type { LangPair } from '../../src/langs.ts'
 import { reviewIssues } from '../../src/review-checks.ts'
 import { findSignatureBlocks } from '../../src/signature-block.ts'
@@ -13,7 +13,6 @@ const messages = (source: string, target: string, from: LangPair['source'], to: 
 
 async function withAnswers(answer: (texts: string[]) => unknown, run: () => Promise<void>, status = 200) {
   const before = globalThis.fetch
-  setMtEngineRoute('hosted')
   globalThis.fetch = async (_url, init) => Response.json(answer(JSON.parse(String(init?.body)).texts), { status })
   try { await run() } finally { globalThis.fetch = before }
 }

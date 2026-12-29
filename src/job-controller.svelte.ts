@@ -71,17 +71,13 @@ export class JobController {
   recentlyCopied = $state<number | null>(null)
   elapsedMs = $state(0)
   tipIndex = $state(0)
-  /** Engine that served this job's run ('deepl' | 'workers-ai' | 'local' | null).
+  /** Engine that served this job's run ('deepl' | 'workers-ai' | null).
    * Set via the onEngine callback; null until the first engine event arrives. */
   #engineId = $state<string | null>(null)
   floorUsed = $state(false)
   /** Human-readable engine label for the expanded-lane JobDetail header. */
   engineLabel = $derived.by((): string =>
-    this.#engineId === 'deepl'
-      ? 'DeepL'
-      : this.#engineId === 'local'
-        ? 'Local'
-        : 'Cloudflare AI',
+    this.#engineId === 'deepl' ? 'DeepL' : 'Cloudflare AI',
   )
 
   noteEngine(engine: string, quality?: EngineQuality) {

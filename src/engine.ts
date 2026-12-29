@@ -1,9 +1,9 @@
 /**
  * Client side of the Two Column translation engine.
  *
- * Online translation goes through the Two Column service, which uses Cloudflare
- * Workers AI. Local translation goes to engine/server.mts on this computer. The
- * client just batches, reports progress, and protects outline markers.
+ * Translation goes through the Two Column service, which uses Cloudflare
+ * Workers AI. The client just batches, reports progress, and protects outline
+ * markers.
  *
  * Hosted app: same-origin `/api/translate`. Downloaded single-file app
  * (file://): the same endpoint on the hosted origin (needs internet).
@@ -30,7 +30,6 @@ import { addRomanised, firstMentions } from './romanise'
 import { glossaryFor, learnRenderings, quotesTerm, type GlossaryEntry } from './glossary'
 import { documentTerms, settleCurrency, settleParties } from './terms'
 import { localizeQuotes } from './quotes'
-import { availableEngine } from './app-environment'
 import { scriptShare, normalizeProtectedPlaceholders, translationFidelityFailures } from '../functions/lib/translation-review'
 
 export function pendingIndices(total: number, done: ReadonlySet<number>): number[] {
@@ -67,13 +66,7 @@ export class RowsRefusedError extends TranslationServiceError {
 /** The hosted service had no acceptable draft for any row of one request. */
 class BatchRejectedError extends TranslationServiceError {}
 
-class LocalFidelityError extends TranslationServiceError {
-  constructor(message: string) {
-    super('engine_unavailable', message)
-  }
-}
-
-export type EngineId = 'deepl' | 'workers-ai' | 'local'
+export type EngineId = 'deepl' | 'workers-ai'
 
 export interface EngineQuality {
   primaryModel: string
@@ -110,74 +103,22 @@ export interface EngineOptions {
    * An empty target is read from the row that defines the term. Found in the
    * document when left out. */
   terms?: readonly GlossaryEntry[]
-  /** What the review says is wrong with a row's last draft. Only for one row, and only the local engine reads it. */
-  faults?: readonly string[]
-  /** The reading model writes the new draft, for rows the translation model could not mend. */
-  byReader?: boolean
 }
-
-interface Mending { faults: readonly string[]; byReader?: boolean }
 
 /** Where the proxy lives. Same-origin when served over http(s); the hosted
- * service when running from a downloaded file:// page.
- * Local mode always targets the loopback engine — never cloud.
- * 23173 sits in IANA's unassigned 23054–23271 block, below Linux ephemeral ports. */
+ * service when running from a downloaded file:// page. */
 const HOSTED_BASE = 'https://twocolumn.russkysong.com'
-export const LOCAL_ENGINE_PORT = 23173
 
-/** Loopback origin only. A page can name the bound port with `?engine=` or
- * `#engine=` (a port, or `http://127.0.0.1:<port>`). Anything else is ignored
- * so the query cannot point Local mode at another machine. */
-export function localEngineBase(loc?: { search?: string; hash?: string }): string {
-  const source = loc ?? (typeof window !== 'undefined' ? window.location : undefined)
-  const chosen = source ? loopbackEngineOrigin(source.search ?? '', source.hash ?? '') : null
-  return chosen ?? `http://127.0.0.1:${LOCAL_ENGINE_PORT}`
-}
-
-function loopbackEngineOrigin(search: string, hash: string): string | null {
-  const raw =
-    new URLSearchParams(search).get('engine') ??
-    new URLSearchParams(hash.replace(/^#/, '')).get('engine')
-  if (!raw) return null
-  if (/^\d+$/.test(raw)) {
-    const port = Number(raw)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return null
-    return `http://127.0.0.1:${port}`
-  }
-  try {
-    const url = new URL(raw)
-    if (url.protocol !== 'http:' || !url.port) return null
-    if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') return null
-    return `http://127.0.0.1:${url.port}`
-  } catch {
-    return null
-  }
-}
-
-export type MtEngineRoute = 'hosted' | 'local'
 export type MtModeRoute = 'fast' | 'quality'
 
-let mtEngineRoute: MtEngineRoute = 'hosted'
 let mtModeRoute: MtModeRoute = 'quality'
-
-/** Set by the UI when the user picks Hosted vs Local. */
-export function setMtEngineRoute(route: MtEngineRoute): void {
-  // Non-browser tools explicitly select their route; browser callers must
-  // respect the same environment policy as the visible engine controls.
-  mtEngineRoute = typeof window === 'undefined' ? route : availableEngine(route)
-}
-
-export function getMtEngineRoute(): MtEngineRoute {
-  return mtEngineRoute
-}
 
 /** Set by the UI when the user picks Fast vs Quality. */
 export function setMtModeRoute(mode: MtModeRoute): void {
   mtModeRoute = mode === 'fast' ? 'fast' : 'quality'
 }
 
-export function apiBase(route: MtEngineRoute = mtEngineRoute): string {
-  if (route === 'local') return localEngineBase()
+export function apiBase(): string {
   return typeof window !== 'undefined' && window.location.protocol === 'file:' ? HOSTED_BASE : ''
 }
 
@@ -308,14 +249,13 @@ export function restoreRedactionLabels(translated: string, labels: string[]): st
  * Proxy batches run with small bounded concurrency while each translated unit
  * is still written back by source index.
  * Publishes complete rows through onItem and returns only a complete document.
- * A local fidelity refusal leaves that row available for Resume.
+ * A fidelity refusal leaves that row available for Resume.
  */
 export async function translateParagraphs(
   paragraphs: string[],
-  { pair, signal, timeoutMs, onProgress, onItem, onEngine, keepNames, document, terms: agreed, faults, byReader }: EngineOptions,
+  { pair, signal, timeoutMs, onProgress, onItem, onEngine, keepNames, document, terms: agreed }: EngineOptions,
   alreadyDone?: ReadonlyMap<number, string>,
 ): Promise<string[]> {
-  const route = mtEngineRoute
   const mode = mtModeRoute
   const results = new Array<string>(paragraphs.length)
   // Progress denominator = engine work only. Empty table cells and marker-only
@@ -409,8 +349,6 @@ export async function translateParagraphs(
   // Units that quote a term with no wording yet are translated before the rest,
   // so its rendering is read from the definition and sent with every later
   // batch that uses it. Browser memory only.
-  // In a table the faults may belong to another cell.
-  const mending: Mending | undefined = paragraphs.length === 1 && faults?.length ? { faults, ...(byReader ? { byReader } : {}) } : undefined
   const settled = agreed ?? documentTerms(whole.texts, pair, keepNames)
   const terms = settled.map(term => term.source)
   const glossary = new Map(settled.filter(term => term.target.trim()).map(term => [term.source, term.target.trim()]))
@@ -472,19 +410,13 @@ export async function translateParagraphs(
     const texts = b.map((s) => s.text)
     let res: TranslateResponse
     try {
-      res = await callProxyRetrying(texts, pair, batchSignal, timeoutMs, route, mode, glossaryFor(texts, glossary), mending)
+      res = await callProxyRetrying(texts, pair, batchSignal, timeoutMs, mode, glossaryFor(texts, glossary))
     } catch (error) {
-      if (!(error instanceof LocalFidelityError || error instanceof BatchRejectedError)) throw error
+      if (!(error instanceof BatchRejectedError)) throw error
       if (batchSignal.aborted) throw new DOMException('Aborted', 'AbortError')
       // The hosted service already tried every row; splitting would only bill again.
-      if (b.length === 1 || error instanceof BatchRejectedError) {
-        for (const s of b) refused.add(s.idx)
-        firstRefusal ??= error.message
-        return
-      }
-      const mid = Math.floor(b.length / 2)
-      await runBatch(b.slice(0, mid))
-      await runBatch(b.slice(mid))
+      for (const s of b) refused.add(s.idx)
+      firstRefusal ??= error.message
       return
     }
     // A response may arrive just as another worker fails or the user cancels.
@@ -524,7 +456,7 @@ export async function translateParagraphs(
   if (firstRefusal !== undefined) {
     throw new RowsRefusedError(
       refused.size > 1
-        ? `The ${route === 'local' ? 'local engine' : 'translation service'} could not preserve ${refused.size} passages. Completed rows are kept. Resume retries the unfinished rows.`
+        ? `The translation service could not preserve ${refused.size} passages. Completed rows are kept. Resume retries the unfinished rows.`
         : firstRefusal,
       [...refused].sort((a, b) => a - b),
     )
@@ -541,8 +473,6 @@ export async function translateParagraphs(
  * Hosted uses fewer retries so a hung free-tier batch fails in minutes, not
  * a silent multi-retry spin that looks like a stuck "translating" UI. */
 const MAX_BATCH_RETRIES_HOSTED = 2
-/** One retry for transient local errors. Fidelity refusals split separately. */
-const MAX_BATCH_RETRIES_LOCAL = 2
 const RETRY_DELAYS_MS = [600, 1500]
 
 /** Abortable sleep — a Retry-After wait can run tens of seconds, and Cancel
@@ -575,18 +505,16 @@ async function callProxyRetrying(
   pair: LangPair,
   signal: AbortSignal | undefined,
   timeoutMs: number | undefined,
-  route: MtEngineRoute,
   mode: MtModeRoute,
   glossary: GlossaryEntry[] = [],
-  mending?: Mending,
 ): Promise<TranslateResponse> {
   let lastErr: unknown
-  const limit = timeoutMs ?? proxyTimeoutMs(texts.length, route)
-  const retries = route === 'local' ? MAX_BATCH_RETRIES_LOCAL : MAX_BATCH_RETRIES_HOSTED
+  const limit = timeoutMs ?? proxyTimeoutMs(texts.length)
+  const retries = MAX_BATCH_RETRIES_HOSTED
   for (let attempt = 0; attempt < retries; attempt++) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     try {
-      return await callProxy(texts, pair, signal, limit, route, mode, glossary, mending)
+      return await callProxy(texts, pair, signal, limit, mode, glossary)
     } catch (e) {
       if ((e as DOMException)?.name === 'AbortError') throw e
       if (!(e as { retryable?: boolean }).retryable) throw e
@@ -627,17 +555,10 @@ async function callProxyRetrying(
  *
  * Hosted must cover primary+secondary+floor (~135s) but must not allow the
  * old 240s × 3 retry mute (~12 min). Cap at 150s with 2 retries (~5 min max
- * silent per batch). Local Ollama is sequential and slow — longer cap.
+ * silent per batch).
  */
-export function proxyTimeoutMs(textCount: number, route: MtEngineRoute = mtEngineRoute): number {
+export function proxyTimeoutMs(textCount: number): number {
   const n = Math.max(1, textCount)
-  if (route === 'local') {
-    // Longer than the engine's whole wait for a busy Ollama plus the writing, so the same rows are not asked for twice.
-    const BASE_MS = 480_000
-    const PER_TEXT_MS = 45_000
-    const CAP_MS = 600_000
-    return Math.min(CAP_MS, Math.max(BASE_MS, n * PER_TEXT_MS))
-  }
   // Hosted: cover full ladder; fail fast beyond that.
   const BASE_MS = 140_000
   const PER_TEXT_MS = 15_000
@@ -650,12 +571,10 @@ async function callProxy(
   pair: LangPair,
   signal: AbortSignal | undefined,
   timeoutMs: number,
-  route: MtEngineRoute,
   mode: MtModeRoute,
   glossary: GlossaryEntry[] = [],
-  mending?: Mending,
 ): Promise<TranslateResponse> {
-  const base = apiBase(route)
+  const base = apiBase()
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   // A stored unlock token selects DeepL on the hosted service; without one the
   // request uses Workers AI.
@@ -668,7 +587,7 @@ async function callProxy(
     res = await fetch(`${base}/api/translate`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ texts, source: pair.source, target: pair.target, mode, ...(glossary.length ? { glossary } : {}), ...(route === 'local' && texts.length === 1 ? mending : {}) }),
+      body: JSON.stringify({ texts, source: pair.source, target: pair.target, mode, ...(glossary.length ? { glossary } : {}) }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
   } catch (e) {
@@ -682,14 +601,6 @@ async function callProxy(
       throw err
     }
     if ((e as DOMException)?.name === 'AbortError') throw e
-    if (route === 'local') {
-      throw retryable(
-        new Error(
-          'Local engine is unavailable. Start the Local engine. Local mode never falls back to cloud.',
-        ),
-        'engine_unavailable',
-      )
-    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       throw retryable(
         new Error("You're offline — translating needs internet. Skeleton mode works fully offline."),
@@ -706,21 +617,6 @@ async function callProxy(
       | null
     const code = body?.error?.code ?? ''
     const message = body?.error?.message ?? `HTTP ${res.status}`
-    if (code === 'local_fidelity_failed') {
-      if (route === 'local' && res.status === 422) throw new LocalFidelityError(message)
-      throw new TranslationServiceError('engine_unavailable', message)
-    }
-    // The engine has already waited for its turn; asking again at once would only queue behind the same work.
-    if (code === 'local_engine_busy' || code === 'local_model_missing') throw new TranslationServiceError('engine_unavailable', message)
-    if (code === 'local_engine_unavailable' || (route === 'local' && res.status >= 500)) {
-      throw retryable(
-        new Error(
-          message ||
-            'Local engine is unavailable. Start the Local engine. Local mode never falls back to cloud.',
-        ),
-        'engine_unavailable',
-      )
-    }
     if (res.status === 429) {
       // Rate-limited is transient by definition — honor Retry-After (the proxy
       // sends it) instead of failing the whole job.

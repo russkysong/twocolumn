@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { documentTerms, filledTerms, settleParties, settleCurrency } from '../../src/terms.ts'
-import { setMtEngineRoute, setMtModeRoute, translateParagraphs } from '../../src/engine.ts'
+import { setMtModeRoute, translateParagraphs } from '../../src/engine.ts'
 import { glossaryFor } from '../../src/glossary.ts'
 import { reviewIssues } from '../../src/review-checks.ts'
 
@@ -47,8 +47,8 @@ test('an inflected Russian term still brings its wording along', () => {
   assert.equal(glossaryFor(['В течение 7 рабочих дней.'], new Map([['Рабочий день', 'Business Day']])).length, 1)
 })
 
-for (const route of ['hosted', 'local'] as const) {
-  test(`${route}: definitions finish first, and every later request carries the wording`, async () => {
+{
+  test('definitions finish first, and every later request carries the wording', async () => {
     const before = globalThis.fetch
     const requests: { texts: string[]; glossary?: { source: string; target: string }[] }[] = []
     let definitionDone = false
@@ -59,9 +59,8 @@ for (const route of ['hosted', 'local'] as const) {
       requests.push(body)
       await new Promise(done => setTimeout(done, defines ? 30 : 1))
       if (defines) definitionDone = true
-      return Response.json({ engine: route === 'local' ? 'local' : 'workers-ai', translations: body.texts.map((text: string) => text.startsWith('“중대한') ? '“Material Defect” means a drop in output.' : text.includes('수리') ? 'The Seller repairs a Material Defect.' : 'The Purchaser pays the Supplier.') })
+      return Response.json({ engine: 'workers-ai', translations: body.texts.map((text: string) => text.startsWith('“중대한') ? '“Material Defect” means a drop in output.' : text.includes('수리') ? 'The Seller repairs a Material Defect.' : 'The Purchaser pays the Supplier.') })
     }
-    setMtEngineRoute(route)
     setMtModeRoute('quality')
     try {
       const rows = [...Array.from({ length: 20 }, () => contract[2]!), contract[3]!, contract[1]!]
@@ -72,7 +71,6 @@ for (const route of ['hosted', 'local'] as const) {
       assert.ok(repair.glossary!.some(term => term.source === '중대한 하자' && term.target === 'Material Defect'))
     } finally {
       globalThis.fetch = before
-      setMtEngineRoute('hosted')
     }
   })
 }
@@ -84,7 +82,6 @@ test('a resumed run reads wordings from the rows already done', async () => {
     sent = JSON.parse(String(init?.body))
     return Response.json({ engine: 'workers-ai', translations: ['The Supplier repairs a Material Defect.'] })
   }
-  setMtEngineRoute('hosted')
   try {
     await translateParagraphs([contract[1]!, contract[3]!], { pair: { source: 'kr', target: 'en' }, terms: [{ source: '중대한 하자', target: '' }] }, new Map([[0, '“Material Defect” means a drop in output.']]))
   } finally { globalThis.fetch = before }

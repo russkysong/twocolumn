@@ -57,32 +57,8 @@ npm run build
 This makes one file, `▶ Open Two Column.html`. Double-click it to open the app in
 your browser.
 
-You can now build a skeleton without internet, or translate with the **Online**
-engine, which uses the hosted service.
-
-### Translate on your own computer
-
-The **Local** engine uses [Ollama](https://ollama.com/download), so the text never
-leaves your machine. The model needs about 7 GB of disk space.
-
-1. Install Ollama and start it.
-2. Download the model and prepare it. You do this once.
-
-   ```bash
-   ollama pull qwen3.5:9b
-   npm run engine:setup
-   ```
-
-3. Start the engine and leave the terminal open. Press Ctrl-C to stop it.
-
-   ```bash
-   npm run engine:local
-   ```
-
-4. Open `▶ Open Two Column.html` and choose **Local**.
-
-If port 23173 is taken, the terminal prints the port it uses instead and how to
-open the app with it. [More about the local engine](engine/README.md)
+You can now build a skeleton without internet, or translate with the hosted
+service.
 
 To update, run `git pull`, `npm install` and `npm run build` again.
 
@@ -97,7 +73,6 @@ npm test         # tests
 | Folder | Content |
 | --- | --- |
 | `src/` | The app: import, translation client, review and Word export |
-| `engine/` | The local engine that talks to Ollama |
 | `functions/lib/` | Translation rules and the checks run on each row |
 | `scripts/tests/` | Tests |
 
@@ -107,7 +82,7 @@ kit and this setup.
 ## Privacy
 
 - Two Column does not store or log document text. In the hosted app and the default downloaded copy, paragraphs are sent in flight to Cloudflare Workers AI for translation.
-- Local mode and skeleton mode send nothing off your machine.
+- Skeleton mode sends nothing off your machine.
 - There are no accounts, and you need no key.
 - The public site may load Cloudflare Web Analytics for page views only. That never receives document text.
 

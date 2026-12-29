@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { looksLikeCriticalFailure } from '../../functions/lib/mt-rules.ts'
-import { translateParagraphs, setMtEngineRoute } from '../../src/engine.ts'
+import { translateParagraphs } from '../../src/engine.ts'
 import { normalizeProtectedPlaceholders, translationFidelityFailures } from '../../functions/lib/translation-review.ts'
 
 test('valid spelled numbers, month names and currency grouping remain accepted', () => {
@@ -31,7 +31,6 @@ test('valid spelled numbers, month names and currency grouping remain accepted',
 test('invalid protected labels are rejected before publication callbacks', async () => {
   const fetchBefore=globalThis.fetch
   const emitted:string[]=[]
-  setMtEngineRoute('hosted')
   globalThis.fetch=async()=>new Response(JSON.stringify({translations:['The copy goes to Party B.'],engine:'workers-ai'}),{status:200})
   try {
     await assert.rejects(translateParagraphs(['[Person 1] sends a copy to [Person 2].'],{pair:{source:'kr',target:'en'},onItem:row=>emitted.push(row.translation)}),/preserv|fidelity/i)
@@ -43,7 +42,7 @@ test('a failed fallback cannot publish untranslated source as a completed row', 
   const before=globalThis.fetch
   globalThis.fetch=async(_url,init)=>{
     const body=JSON.parse(String(init?.body))
-    return new Response(JSON.stringify({translations:body.texts,engine:'local',quality:{degraded:true,routes:{primary:0,secondary:0,floor:1}}}),{status:200})
+    return new Response(JSON.stringify({translations:body.texts,engine:'workers-ai',quality:{degraded:true,routes:{primary:0,secondary:0,floor:1}}}),{status:200})
   }
   try {await assert.rejects(translateParagraphs(['서명된 사본을 보내야 한다.'],{pair:{source:'kr',target:'en'}}),/preserv|fidelity/i)}
   finally {globalThis.fetch=before}
@@ -51,7 +50,7 @@ test('a failed fallback cannot publish untranslated source as a completed row', 
 
 test('cosmetic placeholder brackets restore exact labels, but competing brackets stay ambiguous', async () => {
   const before=globalThis.fetch
-  globalThis.fetch=async()=>new Response(JSON.stringify({translations:['[０] shall send a signed copy to [1] within seven days.'],engine:'local'}),{status:200})
+  globalThis.fetch=async()=>new Response(JSON.stringify({translations:['[０] shall send a signed copy to [1] within seven days.'],engine:'workers-ai'}),{status:200})
   try {
     assert.deepEqual(await translateParagraphs(['(b) [Person 1]은 7일 이내에 서명된 사본을 [Person 2]에게 보내야 한다.'],{pair:{source:'kr',target:'en'}}),['(b) [Person 1] shall send a signed copy to [Person 2] within seven days.'])
     const source='⟦0⟧ refers to footnote [0].'
@@ -64,7 +63,7 @@ test('aggregate degradation allows a citation already written in the target lang
   const before=globalThis.fetch
   globalThis.fetch=async(_url,init)=>{
     const body=JSON.parse(String(init?.body))
-    return new Response(JSON.stringify({translations:body.texts.map((text:string)=>text.includes('지급')?'Payment is required.':text),engine:'local',quality:{degraded:true,routes:{primary:1,secondary:0,floor:1}}}),{status:200})
+    return new Response(JSON.stringify({translations:body.texts.map((text:string)=>text.includes('지급')?'Payment is required.':text),engine:'workers-ai',quality:{degraded:true,routes:{primary:1,secondary:0,floor:1}}}),{status:200})
   }
   try {
     assert.deepEqual(await translateParagraphs(['This clause remains in English.','지급 의무가 있다.'],{pair:{source:'kr',target:'en'}}),['This clause remains in English.','Payment is required.'])
@@ -73,7 +72,7 @@ test('aggregate degradation allows a citation already written in the target lang
 
 test('short degraded source echoes cannot publish unchanged', async () => {
   const before=globalThis.fetch
-  globalThis.fetch=async(_url,init)=>new Response(JSON.stringify({translations:JSON.parse(String(init?.body)).texts,engine:'local',quality:{degraded:true,routes:{primary:0,secondary:0,floor:1}}}),{status:200})
+  globalThis.fetch=async(_url,init)=>new Response(JSON.stringify({translations:JSON.parse(String(init?.body)).texts,engine:'workers-ai',quality:{degraded:true,routes:{primary:0,secondary:0,floor:1}}}),{status:200})
   try {await assert.rejects(translateParagraphs(['검사가 끝났다.'],{pair:{source:'kr',target:'en'}}),/preserv|fidelity/i)}
   finally {globalThis.fetch=before}
 })

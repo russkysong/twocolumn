@@ -58,7 +58,7 @@ const FIXED: Record<Lang, string>[] = [
   { kr: '비밀정보', en: 'Confidential Information', ru: 'Конфиденциальная информация', jp: '秘密情報' },
 ]
 
-/** Taking delivery after a check. Local models write "receipt" for it, which moves the payment and warranty dates. */
+/** Taking delivery after a check. Models write "receipt" for it, which moves the payment and warranty dates. */
 const ACCEPTANCE: Partial<Record<Lang, RegExp>> = {
   en: /(?:days?|months?|date|upon|after|following|certificate) (?:of |after |from |following )?(?:the )?(?:final )?acceptance\b|^(?:.*\()?acceptance\)?$/im,
   kr: /검수/u,

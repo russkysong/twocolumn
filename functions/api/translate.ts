@@ -16,9 +16,8 @@
  * - one numbered-batch call serves up to eight rows; the system prompt is
  *   sent once per call, not once per row, and a row only splits into its own
  *   call when it alone would exceed the token ceiling;
- * - every call's max_tokens is the sum of its rows' budgets, each row's
- *   budget mirroring the local engine's localPredictBudget (engine/server.mts):
- *   ceil(len × 2), floored at 64, ceilinged at 1,024 — a translation is at
+ * - every call's max_tokens is the sum of its rows' budgets: ceil(len × 2),
+ *   floored at 64, ceilinged at 1,024 — a translation is at
  *   most ~2× its source, so a wide ceiling only buys ramble;
  * - the secondary model answers only for rows the guards failed, and only in
  *   quality mode; fast mode takes the floor row instead of paying twice;
@@ -67,10 +66,8 @@ const MAX_TEXTS = 8
  * and 3x10001 both answer "At most 25000 characters per request."). */
 const MAX_REQUEST_CHARS = 25_000
 
-/** Per-row token ceiling, mirroring engine/server.mts localPredictBudget: a
- * translation is at most ~2× its source length. The 1,024 ceiling matches
- * the local engine's PREDICT_CEILING, so a hosted row never rambles past
- * what the local engine would have paid for. */
+/** Per-row token ceiling: a translation is at most ~2× its source length,
+ * so a wide ceiling only buys ramble. */
 const TOKEN_CEILING = 1_024
 const TOKEN_FLOOR = 64
 /** Overhead for the numbered-row frame and row boundaries when several rows

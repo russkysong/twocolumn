@@ -2,13 +2,13 @@
  * Upload / extract size tiers — must stay in sync with `_config/qa-size-tiers.md`.
  *
  * Free Hosted: tight caps so public Workers AI stay usable.
- * Elevated (DeepL unlock or Local Ollama): browser-safe high ceiling.
+ * Elevated (DeepL unlock): browser-safe high ceiling.
  */
 export type SizeEntitlement = 'free_hosted' | 'elevated'
 
 /** Free Hosted file size (Workers AI, no unlock). */
 export const FREE_HOSTED_MAX_BYTES = 5 * 1024 * 1024
-/** DeepL unlock + Local: near-unlimited browser-safe ceiling. */
+/** DeepL unlock: near-unlimited browser-safe ceiling. */
 export const ELEVATED_MAX_BYTES = 100 * 1024 * 1024
 
 export const FREE_HOSTED_MAX_PDF_PAGES = 10
@@ -30,8 +30,8 @@ export function getSizeEntitlement(): SizeEntitlement {
   return activeEntitlement
 }
 
-export function sizeEntitlementFor(opts: { local: boolean; unlocked: boolean }): SizeEntitlement {
-  return opts.local || opts.unlocked ? 'elevated' : 'free_hosted'
+export function sizeEntitlementFor(opts: { unlocked: boolean }): SizeEntitlement {
+  return opts.unlocked ? 'elevated' : 'free_hosted'
 }
 
 export function maxImportBytes(entitlement: SizeEntitlement = activeEntitlement): number {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { definedTerms, glossaryFor, learnRenderings, quotesTerm } from '../../src/glossary.ts'
-import { setMtEngineRoute, setMtModeRoute, translateParagraphs } from '../../src/engine.ts'
+import { setMtModeRoute, translateParagraphs } from '../../src/engine.ts'
 import { glossaryUserData, parseGlossary, stripGlossaryEcho } from '../../functions/lib/glossary-data.ts'
 
 test('recurring quoted terms are defined terms; one-off quotes and sentences are not', () => {
@@ -35,7 +35,6 @@ test('the definition is translated first and later batches carry only the terms 
       text.startsWith('“Order Form”') ? '«Форма заказа» означает документ заказа.' : 'Перевод абзаца.')
     return new Response(JSON.stringify({ translations, engine: 'workers-ai' }), { status: 200 })
   }
-  setMtEngineRoute('hosted')
   setMtModeRoute('quality')
   try {
     const paragraphs = [

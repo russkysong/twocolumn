@@ -8,7 +8,7 @@ import {
 
 export type Ext = 'docx' | 'hwpx' | 'pdf' | 'txt' | 'html' | 'md'
 
-/** Elevated (unlock / Local) ceiling — free Hosted uses maxImportBytes('free_hosted'). */
+/** Elevated (unlock) ceiling — free Hosted uses maxImportBytes('free_hosted'). */
 export const MAX_IMPORT_BYTES = ELEVATED_IMPORT_BYTES
 export const MAX_IMPORT_FILES = 10
 

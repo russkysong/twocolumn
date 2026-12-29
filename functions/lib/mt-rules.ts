@@ -36,16 +36,6 @@ export function bibleEditionInstruction(
   return null
 }
 
-/** Local engine prompt. */
-export function buildLocalSystemPrompt(
-  source: MtLang,
-  target: MtLang,
-  text: string,
-  mode: MtMode = 'quality',
-): string {
-  return buildSystemPrompt(source, target, text, mode)
-}
-
 /** Generic translate-only prompt. */
 export function buildSystemPrompt(
   source: MtLang,

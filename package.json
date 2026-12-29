@@ -8,9 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p functions",
-    "test": "node --import tsx --test \"scripts/tests/*.test.mts\"",
-    "engine:setup": "node engine/setup.mjs",
-    "engine:local": "node engine/launch.mjs"
+    "test": "node --import tsx --test \"scripts/tests/*.test.mts\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
